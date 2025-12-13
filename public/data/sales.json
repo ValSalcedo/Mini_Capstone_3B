@@ -1,0 +1,64 @@
+{
+    "monthlyData": [
+      {
+        "month": "Jan",
+        "sales": 12000,
+        "expenses": 8000
+      },
+      {
+        "month": "Feb",
+        "sales": 19000,
+        "expenses": 9500
+      },
+      {
+        "month": "Mar",
+        "sales": 15000,
+        "expenses": 10000
+      },
+      {
+        "month": "Apr",
+        "sales": 18000,
+        "expenses": 11000
+      },
+      {
+        "month": "May",
+        "sales": 0,
+        "expenses": 0
+      },
+      {
+        "month": "Jun",
+        "sales": 0,
+        "expenses": 0
+      },
+      {
+        "month": "Jul",
+        "sales": 0,
+        "expenses": 0
+      },
+      {
+        "month": "Aug",
+        "sales": 0,
+        "expenses": 0
+      },
+      {
+        "month": "Sep",
+        "sales": 0,
+        "expenses": 0
+      },
+      {
+        "month": "Oct",
+        "sales": 0,
+        "expenses": 0
+      },
+      {
+        "month": "Nov",
+        "sales": 0,
+        "expenses": 0
+      },
+      {
+        "month": "Dec",
+        "sales": 0,
+        "expenses": 0
+      }
+    ]
+}
