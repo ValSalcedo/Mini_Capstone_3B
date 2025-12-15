@@ -12,7 +12,8 @@ import {
     getPaginationRowModel,
     flexRender,
 } from "@tanstack/react-table";
-import api from "../../api/axios";
+// NOTE: Assuming this 'api' import is correct for the general table (axiosClient)
+import api from "../../api/axios.jsx"; 
 import clsx from "clsx";
 import UpdateDeliveryModal from "../UpdateDeliveryModal";
 
@@ -20,6 +21,7 @@ const DeliveryTable = () => {
     const [data, setData] = useState([]);
     const [sorting, setSorting] = useState([]);
     const [statusFilter, setStatusFilter] = useState('');
+    const [globalFilter, setGlobalFilter] = useState(''); // Added Global Filter state
     const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
     const [paginationData, setPaginationData] = useState({ 
         total: 0, 
@@ -38,47 +40,56 @@ const DeliveryTable = () => {
                 page: pagination.pageIndex + 1, 
                 pageSize: pagination.pageSize,
             };
-
+            
+            // Add status filter if it exists
             if (statusFilter) {
                 params.status = statusFilter;
             }
+            // Add global filter (search) if it exists
+            if (globalFilter) {
+                params.search = globalFilter; 
+            }
 
             const res = await api.get('/deliveries', { params });
-
-            setData(res.data?.data?.data || []);
             
-            if (res.data?.meta) {
+            // FIX: Ensure data path is correct (it seems to be nested in your backend response)
+            const responseData = res.data?.data?.data || res.data?.data || []; 
+            const meta = res.data?.meta || res.data?.data; 
+            
+            setData(responseData);
+            
+            if (meta) {
                 setPaginationData({
-                    total: res.data.meta.total || 0,
-                    per_page: res.data.meta.per_page || pagination.pageSize,
-                    current_page: res.data.meta.current_page || 1,
-                    last_page: res.data.meta.last_page || 1
-                });
-            } else if (res.data?.data) {
-                setPaginationData({
-                    total: res.data.data.total || 0,
-                    per_page: res.data.data.per_page || pagination.pageSize,
-                    current_page: res.data.data.current_page || 1,
-                    last_page: res.data.data.last_page || 1
+                    total: meta.total || 0,
+                    per_page: meta.per_page || pagination.pageSize,
+                    current_page: meta.current_page || 1,
+                    last_page: meta.last_page || 1
                 });
             }
             
         } catch (error) {
-            console.error(error);
+            console.error("Error fetching general deliveries:", error);
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
+        // Trigger fetch whenever pagination, page size, status filter, or global filter changes
         fetchSales();
-    }, [pagination.pageIndex, pagination.pageSize, statusFilter]); 
+    }, [pagination.pageIndex, pagination.pageSize, statusFilter, globalFilter]); 
 
     const handleStatusFilterChange = (e) => {
         const value = e.target.value;
         setStatusFilter(value);
-        
         // Reset to first page when changing filter
+        setPagination(prev => ({ ...prev, pageIndex: 0 }));
+    };
+    
+    // Handler for global search input
+    const handleGlobalFilterChange = (e) => {
+        setGlobalFilter(e.target.value);
+        // Reset to first page when changing search filter
         setPagination(prev => ({ ...prev, pageIndex: 0 }));
     };
 
@@ -114,6 +125,12 @@ const DeliveryTable = () => {
                 size: 160,
             },
             {
+                accessorKey: 'delivery.courier.username',
+                header: 'Courier',
+                cell: info => (<div className="text-nowrap">{capitalizeFirst(info.getValue() || 'Unassigned')}</div>),
+                size: 100,
+            },
+            {
                 accessorKey: 'delivery.delivery_date_time',
                 header: 'Delivery date',
                 cell: info => {
@@ -135,15 +152,33 @@ const DeliveryTable = () => {
             },
             {
                 accessorKey: 'payment_status',
-                header: 'Delivery Status',
+                header: 'Payment Status', // Correctly labeled Payment Status
                 cell: info => (
                     <p className={clsx('w-fit text-white px-3 py-[2px] rounded-xl', {
                     'bg-yellow-500': info.getValue() === 'pending',
                     'bg-green-500': info.getValue() === 'paid',
                     })}>
-                    {info.getValue() == 'paid' ? 'Completed' : 'Pending'}
+                    {info.getValue() == 'paid' ? 'Paid' : 'Pending'}
                     </p>
                 ),
+                size: 160,
+            },
+            {
+                accessorKey: 'delivery.status',
+                header: 'Delivery Progress', // Separate column for delivery progress
+                cell: ({ row }) => {
+                    const status = row.original.delivery?.status;
+                    return (
+                        <p className={clsx('w-fit text-white px-3 py-[2px] rounded-xl', {
+                            'bg-blue-500': status === 'assigned' || status === 'picked_up',
+                            'bg-green-600': status === 'delivered',
+                            'bg-red-500': status === 'failed',
+                            'bg-gray-400': status === 'pending' || !status,
+                        })}>
+                            {capitalizeFirst(status || 'Pending')}
+                        </p>
+                    );
+                },
                 size: 160,
             },
             {
@@ -170,11 +205,13 @@ const DeliveryTable = () => {
         state: {
             sorting,
             pagination,
+            globalFilter, // Add globalFilter to state for manual sorting
         },
         manualPagination: true, 
         manualSorting: true,
         onSortingChange: setSorting,
         onPaginationChange: setPagination,
+        onGlobalFilterChange: setGlobalFilter,
         getCoreRowModel: getCoreRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         getSortedRowModel: getSortedRowModel(),
@@ -186,10 +223,13 @@ const DeliveryTable = () => {
             <div className="w-full">
                 <div className="flex gap-3 w-full border-t border-dashed border-gray-400 mt-4 mb-2 pt-4">
                     <div className="w-fit relative">
+                        {/* Search is now connected to globalFilter */}
                         <input 
                             type="text" 
                             className="w-45 text-sm border rounded-sm border-gray-400 py-1.5 pl-3 pr-8"
-                            placeholder="Search"
+                            placeholder="Search customer..."
+                            value={globalFilter ?? ''}
+                            onChange={handleGlobalFilterChange} // Use the new handler
                         />
                         <Search className="absolute top-2 right-2 text-gray-500 size-5" />
                     </div>
@@ -203,8 +243,9 @@ const DeliveryTable = () => {
                             className="bg-primary text-sm text-white py-1.5 rounded-sm pl-3 pr-7 cursor-pointer"
                         >
                             <option value="">All Status</option>
-                            <option value="pending">Pending</option>
-                            <option value="paid">Completed</option>
+                            <option value="pending">Pending Payment</option>
+                            <option value="paid">Paid</option>
+                            {/* You might want to add delivery status filters here later */}
                         </select>
                     </div>
                 </div>

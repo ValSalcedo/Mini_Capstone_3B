@@ -190,7 +190,7 @@ const CreateTransaction = () => {
                 subtotal: subtotal,
                 discount: discount || 0,
                 discount_type: discountType,
-                additional_fee: 0, // Add this if you have additional fees
+                additional_fee: transactionType === 'delivery' ? 10.00 : 0,
                 type: transactionType,
             };
             
