@@ -45,8 +45,8 @@ class DeliveryController extends Controller
         
         // Transform the response to include total amount and courier name
         $transformedData = $sales->getCollection()->map(function ($sale) {
-            // Calculate total amount: subtotal - discount + additional_fee
-            $totalAmount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
+            // FIX: CAST TO FLOAT
+            $totalAmount = ((float) $sale->subtotal - (float) $sale->discount) + (float) $sale->additional_fee;
             
             return [
                 'id' => $sale->id,
@@ -119,8 +119,8 @@ class DeliveryController extends Controller
             
             // If marking as paid, set amount_paid and date_paid
             if ($validated['payment_status'] === 'paid') {
-                // Calculate total amount
-                $totalAmount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
+                // FIX: CAST TO FLOAT
+                $totalAmount = ((float) $sale->subtotal - (float) $sale->discount) + (float) $sale->additional_fee;
                 
                 // Validate amount paid is sufficient
                 if ($validated['amount_paid'] < $totalAmount) {
@@ -131,7 +131,7 @@ class DeliveryController extends Controller
                 }
                 
                 $sale->amount_paid = $validated['amount_paid'];
-               return (Number(saleData.subtotal) - Number(saleData.discount)) + Number(saleData.additional_fee);
+                $sale->date_paid = now();
             } else {
                 // If marking as pending, clear amount_paid and date_paid
                 $sale->amount_paid = null;
@@ -157,9 +157,9 @@ class DeliveryController extends Controller
                 'delivery'
             ]);
 
-            // Calculate total amount for response
-            $totalAmount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
-            $change = $sale->payment_status === 'paid' ? ($sale->amount_paid - $totalAmount) : 0;
+            // FIX: CAST TO FLOAT
+            $totalAmount = ((float) $sale->subtotal - (float) $sale->discount) + (float) $sale->additional_fee;
+            $change = $sale->payment_status === 'paid' ? ((float) $sale->amount_paid - $totalAmount) : 0;
 
             DB::commit();
 
@@ -217,7 +217,8 @@ class DeliveryController extends Controller
             $sale->payment_status = $validated['payment_status'];
             
             if ($validated['payment_status'] === 'paid') {
-                $totalAmount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
+                // FIX: CAST TO FLOAT
+                $totalAmount = ((float) $sale->subtotal - (float) $sale->discount) + (float) $sale->additional_fee;
                 
                 if ($validated['amount_paid'] < $totalAmount) {
                     return response()->json([
@@ -252,8 +253,9 @@ class DeliveryController extends Controller
                 'delivery'
             ]);
 
-            $totalAmount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
-            $change = $sale->payment_status === 'paid' ? ($sale->amount_paid - $totalAmount) : 0;
+            // FIX: CAST TO FLOAT
+            $totalAmount = ((float) $sale->subtotal - (float) $sale->discount) + (float) $sale->additional_fee;
+            $change = $sale->payment_status === 'paid' ? ((float) $sale->amount_paid - $totalAmount) : 0;
 
             return response()->json([
                 'status' => 'success',
@@ -307,8 +309,8 @@ class DeliveryController extends Controller
 
             // 4. Update delivery status to 'in_transit' if it was pending
             if ($delivery->status === 'pending') {
-                 $delivery->status = 'in_transit';
-                 $delivery->save();
+                $delivery->status = 'in_transit';
+                $delivery->save();
             }
             
             DB::commit();
@@ -378,7 +380,12 @@ class DeliveryController extends Controller
             
             // Calculate the total amount for the response
             $transformedSales = $sales->map(function ($sale) {
-                $sale->total_amount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
+                // FIX: CAST TO FLOAT
+                $subtotal = (float) $sale->subtotal;
+                $discount = (float) $sale->discount;
+                $additionalFee = (float) $sale->additional_fee;
+
+                $sale->total_amount = ($subtotal - $discount) + $additionalFee;
                 return $sale;
             });
 
@@ -403,7 +410,7 @@ class DeliveryController extends Controller
                     'total_count' => $totalCount,
                     'pending_delivery_count' => $pendingDelivery,
                     'completed_delivery_count' => $completedDelivery,
-                    'total_revenue' => $totalRevenue, // <-- THIS IS THE MISSING REVENUE
+                    'total_revenue' => $totalRevenue, // THIS IS NOW CALCULATED CORRECTLY
                 ],
                 // 'data' contains the list of sales (orders)
                 'data' => $transformedSales, 
@@ -435,7 +442,8 @@ class DeliveryController extends Controller
                 ->where('type', 'delivery')
                 ->firstOrFail();
 
-            $totalAmount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
+            // FIX: CAST TO FLOAT
+            $totalAmount = ((float) $sale->subtotal - (float) $sale->discount) + (float) $sale->additional_fee;
 
             return response()->json([
                 'status' => 'success',
