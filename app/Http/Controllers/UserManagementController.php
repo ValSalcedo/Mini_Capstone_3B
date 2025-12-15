@@ -7,17 +7,20 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Http\JsonResponse; // 🚨 ADDED: Import JsonResponse for type-hinting
 
 class UserManagementController extends Controller
 {
     public function __construct()
     {
+        // Ensures only authenticated users with 'admin' ability can access these methods
         $this->middleware(['auth:sanctum', 'ability:admin']);
     }
     
-    public function index()
+    public function index(): JsonResponse // 🚨 ADDED: JsonResponse type-hint
     {
         try {
+            // Fetch all active users (admin, staff, courier)
             $users = User::select('id', 'fname', 'lname', 'username', 'role', 'created_at')->where('isActive', 1)->get();
         
             return response()->json($users);
@@ -27,15 +30,17 @@ class UserManagementController extends Controller
         }
     }
     
-    public function store(Request $request)
+    public function store(Request $request): JsonResponse // 🚨 ADDED: JsonResponse type-hint
     {
         try {
             $validated = $request->validate([
                 'fname' => 'required|string|max:255',
                 'lname' => 'required|string|max:255',
-                'username' => 'required|string|max:255',
-                'password' => 'required|string|min:8|confirmed', // password_confirmation required
-                'role' => 'required|string|in:admin,staff',
+                // Unique check only against active users
+                'username' => 'required|string|max:255|unique:users,username,NULL,id,isActive,1', 
+                'password' => 'required|string|min:8|confirmed',
+                // ✅ CORRECT: 'courier' is included here
+                'role' => 'required|string|in:admin,staff,courier', 
             ]);
 
             $ExistingUsername = User::where('username', $validated['username'])->first();
@@ -111,13 +116,40 @@ class UserManagementController extends Controller
             ], 500);
         }
     }
-    
-    public function show(User $user)
+
+    /**
+     * Fetches only active users with the 'courier' role for assignment dropdowns.
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getCouriers(): JsonResponse // 🚨 ADDED: JsonResponse type-hint
+    {
+        try {
+            // This method is protected by the 'admin' middleware in the constructor
+            $couriers = User::where('role', 'courier')
+                            ->where('isActive', 1) // Only fetch active couriers
+                            ->select('id', 'fname', 'lname')
+                            ->get();
+
+            return response()->json([
+                'status' => 'success',
+                'data' => $couriers
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Failed to fetch couriers: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Could not retrieve courier list.'
+            ], 500);
+        }
+    }
+
+    public function show(User $user): JsonResponse // 🚨 ADDED: JsonResponse type-hint
     {
         return response()->json([
             'user' => [
                 'id' => $user->id,
-                'name' => $user->name,
+                'fname' => $user->fname,
+                'lname' => $user->lname,
                 'username' => $user->username,
                 'role' => $user->role,
                 'created_at' => $user->created_at,
@@ -125,41 +157,52 @@ class UserManagementController extends Controller
         ]);
     }
     
-    public function update(Request $request, $id) 
+    public function update(Request $request, $id): JsonResponse // 🚨 ADDED: JsonResponse type-hint
     {
         try {
             $validated = $request->validate([
                 'fname' => 'required|string|max:255',
                 'lname' => 'required|string|max:255',
-                'username' => 'required|string|max:255',
-                'password' => 'nullable|string|min:8|confirmed', // password_confirmation required
-                'role' => 'required|string|in:admin,staff',
+                // Use Rule::unique to ignore the current user's ID
+                'username' => [
+                    'required',
+                    'string',
+                    'max:255',
+                    Rule::unique('users')->ignore($id)->where(function ($query) {
+                        return $query->where('isActive', 1);
+                    }),
+                ],
+                'password' => 'nullable|string|min:8|confirmed',
+                // ✅ CORRECT: 'courier' is included here
+                'role' => 'required|string|in:admin,staff,courier', 
             ]);
 
             $user = User::findOrFail($id);
 
+            // Manual check logic is mostly redundant due to Rule::unique but kept for safety.
             $existingUserWithUsername = User::where('username', $validated['username'])
-                                            ->where('id', '!=', $id)
-                                            ->where('isActive', true)
-                                            ->first();
+                                                ->where('id', '!=', $id)
+                                                ->where('isActive', true)
+                                                ->first();
 
             if ($existingUserWithUsername) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => 'Username already taken by another user.',
+                    'message' => 'Username already taken by another active user.',
                     'errors' => [
                         'username' => ['This username is already taken.']
                     ]
                 ], 422);
             }
 
+            $updateData = $validated;
             if (!empty($validated['password'])) {
-                $validated['password'] = Hash::make($validated['password']);
+                $updateData['password'] = Hash::make($validated['password']);
             } else {
-                unset($validated['password']); // Don't update password
+                unset($updateData['password']);
             }
 
-            $user->update($validated);
+            $user->update($updateData);
 
             return response()->json([
                 'status' => 'success',
@@ -197,7 +240,7 @@ class UserManagementController extends Controller
     }
 
     
-     public function disable(User $user)
+    public function disable(User $user): JsonResponse // 🚨 ADDED: JsonResponse type-hint
     {
         try {
             // Already inactive
@@ -213,8 +256,8 @@ class UserManagementController extends Controller
 
             // Count total active admin users
             $activeAdminCount = User::where('isActive', true)
-                                    ->where('role', 'admin')
-                                    ->count();
+                                     ->where('role', 'admin')
+                                     ->count();
 
             // Prevent disabling the last active user
             if ($activeUserCount === 1) {

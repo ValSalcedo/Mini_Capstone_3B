@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Sale;
+use App\Models\User;
+use App\Models\Delivery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Http\JsonResponse;
+
 
 class DeliveryController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): JsonResponse
     {
         $status = $request->query('status');
         
@@ -27,7 +31,7 @@ class DeliveryController extends Controller
             'customer:id,name',
             'user:id,fname,lname',
             'saleProducts.product:id,name,price',
-            'delivery'
+            'delivery.courier:id,fname,lname' // Load courier name for the admin table
         ])->where('type', 'delivery');
         
         // Apply status filter if provided
@@ -39,7 +43,7 @@ class DeliveryController extends Controller
         $pageSize = $request->query('pageSize', 10);
         $sales = $query->latest()->paginate($pageSize);
         
-        // Transform the response to include total amount
+        // Transform the response to include total amount and courier name
         $transformedData = $sales->getCollection()->map(function ($sale) {
             // Calculate total amount: subtotal - discount + additional_fee
             $totalAmount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
@@ -58,7 +62,10 @@ class DeliveryController extends Controller
                 'date_paid' => $sale->date_paid,
                 'created_at' => $sale->created_at,
                 'sale_products' => $sale->saleProducts,
-                'delivery' => $sale->delivery,
+                // Add courier name to delivery object for the Admin table
+                'delivery' => $sale->delivery ? array_merge($sale->delivery->toArray(), [
+                    'courier_name' => $sale->delivery->courier ? $sale->delivery->courier->fname . ' ' . $sale->delivery->courier->lname : 'Unassigned'
+                ]) : null,
             ];
         });
 
@@ -83,7 +90,7 @@ class DeliveryController extends Controller
     /**
      * Update the payment status of a delivery sale
      */
-    public function updatePaymentStatus(Request $request, $id)
+    public function updatePaymentStatus(Request $request, $id): JsonResponse
     {
         // Validate the request
         $validated = $request->validate([
@@ -124,7 +131,7 @@ class DeliveryController extends Controller
                 }
                 
                 $sale->amount_paid = $validated['amount_paid'];
-                $sale->date_paid = now();
+               return (Number(saleData.subtotal) - Number(saleData.discount)) + Number(saleData.additional_fee);
             } else {
                 // If marking as pending, clear amount_paid and date_paid
                 $sale->amount_paid = null;
@@ -188,9 +195,9 @@ class DeliveryController extends Controller
     }
 
     /**
-     * Alternative: Update function that also updates delivery status
+     * Alternative: Update function that also updates delivery status (Used by Courier)
      */
-    public function update(Request $request, $id)
+    public function update(Request $request, $id): JsonResponse
     {
         $validated = $request->validate([
             'payment_status' => 'required|in:pending,paid',
@@ -269,6 +276,7 @@ class DeliveryController extends Controller
             Log::error('Failed to update delivery', [
                 'error' => $e->getMessage(),
                 'sale_id' => $id,
+                'user_id' => auth()->id(),
             ]);
 
             return response()->json([
@@ -279,9 +287,143 @@ class DeliveryController extends Controller
     }
 
     /**
+     * Assigns a specific courier to a delivery sale. (Admin Action)
+     */
+    public function assignCourier(Request $request, $saleId): JsonResponse
+    {
+        // 1. Validate the incoming data
+        $validated = $request->validate([
+            'courier_id' => 'required|exists:users,id', // Must be a valid user ID
+        ]);
+
+        DB::beginTransaction();
+        try {
+            // 2. Find the delivery record associated with the sale ID
+            $delivery = Delivery::where('sale_id', $saleId)->firstOrFail();
+
+            // 3. Update the courier_id
+            $delivery->courier_id = $validated['courier_id'];
+            $delivery->save();
+
+            // 4. Update delivery status to 'in_transit' if it was pending
+            if ($delivery->status === 'pending') {
+                 $delivery->status = 'in_transit';
+                 $delivery->save();
+            }
+            
+            DB::commit();
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Courier assigned successfully to Sale ID ' . $saleId,
+                'data' => $delivery
+            ]);
+
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            DB::rollBack();
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Delivery record not found for Sale ID ' . $saleId
+            ], 404);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Failed to assign courier: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Failed to assign courier.'
+            ], 500);
+        }
+    }
+
+    /**
+     * Retrieves a list of users with the 'courier' role. (Admin Action - Deprecated, use UserManagementController::getCouriers)
+     */
+    public function getCouriersList(): JsonResponse
+    {
+        try {
+            $couriers = User::where('role', 'courier')
+                            ->select('id', 'fname', 'lname')
+                            ->get();
+
+            return response()->json([
+                'status' => 'success',
+                'data' => $couriers
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Failed to fetch courier list: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Failed to fetch courier list.'
+            ], 500);
+        }
+    }
+    
+    /**
+     * Fetches deliveries assigned to the logged-in courier. (Courier Dashboard)
+     */
+    public function indexCourier(Request $request): JsonResponse 
+    {
+        $courierId = auth()->id(); // Gets the ID of the logged-in user (the Courier)
+
+        try {
+            // Fetch Sales records that are type='delivery' AND are assigned to the logged-in courier
+            $sales = Sale::with(['customer:id,name', 'delivery'])
+                ->where('type', 'delivery')
+                ->whereHas('delivery', function ($query) use ($courierId) {
+                    $query->where('courier_id', $courierId);
+                }) 
+                ->latest()
+                ->get();
+            
+            // Calculate the total amount for the response
+            $transformedSales = $sales->map(function ($sale) {
+                $sale->total_amount = ($sale->subtotal - $sale->discount) + $sale->additional_fee;
+                return $sale;
+            });
+
+            // Calculate the Summary Totals for the cards/summary dashboard
+            $totalCount = $transformedSales->count();
+            
+            // Summary calculation based on DELIVERY STATUS
+            $pendingDelivery = $transformedSales->filter(function ($sale) {
+                return $sale->delivery->status === 'pending' || $sale->delivery->status === 'in_transit';
+            })->count();
+            
+            $completedDelivery = $transformedSales->filter(function ($sale) {
+                return $sale->delivery->status === 'delivered';
+            })->count();
+
+            // Calculate Total Revenue/Amount for the "Total Deliveries" card
+            $totalRevenue = $transformedSales->sum('total_amount');
+
+            return response()->json([
+                'status' => 'success',
+                'summary' => [
+                    'total_count' => $totalCount,
+                    'pending_delivery_count' => $pendingDelivery,
+                    'completed_delivery_count' => $completedDelivery,
+                    'total_revenue' => $totalRevenue, // <-- THIS IS THE MISSING REVENUE
+                ],
+                // 'data' contains the list of sales (orders)
+                'data' => $transformedSales, 
+            ]);
+
+        } catch (\Exception $e) {
+            // Log the error for debugging
+            Log::error('Courier delivery data fetch failed: ' . $e->getMessage()); 
+            
+            return response()->json([
+                'status' => 'error', 
+                'message' => 'Internal Server Crash: ' . $e->getMessage() 
+            ], 500);
+        }
+    }
+    
+    /**
      * Show a single delivery sale
      */
-    public function show($id)
+    public function show($id): JsonResponse
     {
         try {
             $sale = Sale::with([

@@ -1,4 +1,5 @@
 <?php
+// C:\xampp\htdocs\aqua\aqua_be\app\Services\SaleService.php
 
 namespace App\Services;
 
@@ -11,9 +12,7 @@ use Illuminate\Support\Facades\Log;
 
 class SaleService
 {
-    /**
-     * Create a new sale with appropriate type handling
-     */
+    // ... (createSale method remains unchanged)
     public function createSale(array $validatedData, int $userId)
     {
         DB::beginTransaction();
@@ -73,10 +72,11 @@ class SaleService
      */
     protected function calculateTotals(array $data): array
     {
-        $rawTotal = $data['subtotal'];
-        $discount = $data['discount'] ?? 0;
+        // FIX: Explicitly cast all inputs to float to prevent string concatenation
+        $rawTotal = (float) $data['subtotal'];
+        $discount = (float) ($data['discount'] ?? 0);
         $discountType = $data['discount_type'] ?? 'fixed';
-        $additionalFee = $data['additional_fee'] ?? 0;
+        $additionalFee = (float) ($data['additional_fee'] ?? 0);
         $type = $data['type'];
         
         // Ensure amount_paid is properly cast
@@ -117,9 +117,7 @@ class SaleService
         ];
     }
     
-    /**
-     * Find or create customer
-     */
+    // ... (handleCustomer method remains unchanged)
     protected function handleCustomer(string $customerName): Customer
     {
         $originalName = trim($customerName);
@@ -150,6 +148,8 @@ class SaleService
             'subtotal' => $calculatedData['raw_total'],
             'discount' => $calculatedData['discount'],
             'additional_fee' => $calculatedData['additional_fee'],
+            // FIX: Ensure the calculated final total is saved to the new DB column
+            'total_amount' => $calculatedData['final_total'], 
             'type' => $requestData['type'],
             'payment_status' => $calculatedData['type'] === 'walk-in' ? 'paid' : 'pending',
             'amount_paid' => $calculatedData['amount_paid'],
@@ -157,36 +157,27 @@ class SaleService
         ];
     }
     
-    /**
-     * Create sale record
-     */
+    // ... (createSaleRecord, processProducts, createDeliveryRecord, loadSaleRelationships methods remain unchanged)
+
     protected function createSaleRecord(array $saleData): Sale
     {
         Log::info('Creating sale with data:', $saleData);
         return Sale::create($saleData);
     }
     
-    /**
-     * Process products and update stock
-     */
     protected function processProducts(Sale $sale, array $products): void
     {
         foreach ($products as $item) {
             $product = Product::findOrFail($item['product_id']);
             $quantity = $item['quantity'];
             
-            // Only track stock if track_stock is true
             if ($product->track_stock) {
-                // Check stock availability
                 if ($product->stock_quantity < $quantity) {
                     throw new \Exception("Insufficient stock for {$product->name}. Available: {$product->stock_quantity}, Required: {$quantity}");
                 }
-                
-                // Update product stock
                 $product->decrement('stock_quantity', $quantity);
             }
             
-            // Create sale product record
             $sale->saleProducts()->create([
                 'product_id' => $product->id,
                 'quantity' => $quantity,
@@ -196,9 +187,6 @@ class SaleService
         }
     }
     
-    /**
-     * Create delivery record for delivery sales
-     */
     protected function createDeliveryRecord(Sale $sale, array $requestData): Delivery
     {
         return Delivery::create([
@@ -208,9 +196,6 @@ class SaleService
         ]);
     }
     
-    /**
-     * Load sale relationships
-     */
     protected function loadSaleRelationships(Sale $sale): Sale
     {
         return $sale->load([

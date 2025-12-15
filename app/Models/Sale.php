@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Delivery; // <-- Necessary import
 
 class Sale extends Model
 {
@@ -11,9 +12,9 @@ class Sale extends Model
 
     protected $fillable = [
         'user_id',
-        'customer_id',        
-        'subtotal',          
-        'discount',          
+        'customer_id',          
+        'subtotal',             
+        'discount',             
         'additional_fee',
         'type',
         'payment_status',
@@ -23,6 +24,8 @@ class Sale extends Model
     ];
 
     public $timestamps = false;
+
+    // --- RELATIONSHIPS ---
 
     public function user()
     {
@@ -39,6 +42,10 @@ class Sale extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    /**
+     * Get the delivery associated with the sale.
+     * This is the one and only instance of the function.
+     */
     public function delivery()
     {
         return $this->hasOne(Delivery::class);

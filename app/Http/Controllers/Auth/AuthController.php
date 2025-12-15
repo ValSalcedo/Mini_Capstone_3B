@@ -26,12 +26,20 @@ class AuthController extends Controller
             ]);
         }
 
-        // Create token with abilities based on role
+        // --- START OF FIX: Assigning abilities based on role ---
+        $abilities = [];
         if ($user->role === 'admin') {
-            $token = $user->createToken($request->device_name, ['admin', 'staff'])->plainTextToken;
+            $abilities = ['admin', 'staff'];
+        } elseif ($user->role === 'courier') { // <-- NEW CONDITION ADDED
+            $abilities = ['courier']; // <-- Assign the specific 'courier' ability
         } else {
-            $token = $user->createToken($request->device_name, ['staff'])->plainTextToken;
+            // Fallback for any other role (like general staff)
+            $abilities = ['staff']; 
         }
+        // --- END OF FIX ---
+
+        // Create token with abilities based on role
+        $token = $user->createToken($request->device_name, $abilities)->plainTextToken;
 
         return response()->json([
             'token' => $token,
