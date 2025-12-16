@@ -144,12 +144,56 @@ const CreateTransaction = () => {
     };
     
     const handleDiscountChange = (e) => {
-        const value = e.target.value;
-        if ((value.match(/\./g) || []).length > 1) return;
-        if (value === '' || !isNaN(value)) {
-            setDiscount(value);
+    const value = e.target.value; // The raw input string // The raw input string
+
+    // 1. Basic validation (prevent multiple decimals)
+    if ((value.match(/\./g) || []).length > 1) return;
+
+    // 2. Allow empty string
+    if (value === '') {
+        setDiscount('');
+        return;
+    }
+
+    // 3. Ensure input is a valid number format
+    if (!/^\d*\.?\d*$/.test(value)) return;
+    
+    // If it's just a decimal point or incomplete number, allow it
+    if (value === '.' || value.endsWith('.')) {
+        setDiscount(value);
+        return;
+    }
+
+    const numericValue = parseFloat(value);
+    
+    // 4. Check if it's a valid number
+    if (isNaN(numericValue)) return;
+
+    let finalValue = value;
+    
+    // 5. ENFORCE 0% to 100% LIMIT for percentage type
+    if (discountType === 'percentage') {
+        if (numericValue > 100) {
+            finalValue = '100'; // Cap at 100
+        } else if (numericValue < 0) {
+            finalValue = '0'; // Cap at 0
+        } else {
+            finalValue = value; 
         }
-    };
+    } else {
+        // 6. ENFORCE MIN 0 and MAX subtotal for fixed amount type
+        if (numericValue < 0) {
+            finalValue = '0';
+        } else if (numericValue > subtotal) {
+            finalValue = subtotal.toString(); // Cap at subtotal
+        } else {
+            finalValue = value;
+        }
+    }
+
+    setDiscount(finalValue);
+};
+
 
     const handlePlaceOrder = async (e) => {
         e.preventDefault();
@@ -373,14 +417,15 @@ const CreateTransaction = () => {
                             </button>
                         </div>
                         <input 
-                            type="text"
-                            min={0}
-                            max={discountType === 'percentage' ? 100 : subtotal}
-                            disabled={selectedProduct.length === 0}
-                            value={discount}
-                            onChange={handleDiscountChange}
-                            className="border border-gray-400 text-[15px] min-h-[40px] rounded-sm px-5 py-1"
-                        />
+    type="text"
+    min={0}
+    max={discountType === 'percentage' ? 100 : subtotal}
+    disabled={selectedProduct.length === 0}
+    value={discount}
+    onChange={handleDiscountChange}
+    placeholder={discountType === 'percentage' ? 'Max: 100%' : `Max: ₱${subtotal.toFixed(2)}`}
+    className="border border-gray-400 text-[15px] min-h-[40px] rounded-sm px-5 py-1"
+/>
                     </div>
                 </div>
 
@@ -491,49 +536,49 @@ const CreateTransaction = () => {
                 )}
 
                 {transactionType === 'walk-in' && (
-                <div className="w-full px-5 space-y-3 mt-3">
-                    <div className="flex flex-col gap-2">
-                        <label 
-                            htmlFor="amount-paid"
-                            className={`text-[18px] font-medium ${selectedProduct.length == 0 ? 'text-gray-500' : 'text-primary'}`}
-                        >
-                            Amount Paid <span className="text-red-500">*</span>
-                        </label>
-                        <input 
-                            type="text"
-                            id="amount-paid"
-                            required
-                            min={discountedAmount}
-                            value={amountPaid}
-                            onChange={(e) => {
-                                const sanitizedValue = sanitizeNumericInput(e.target.value, true);
-                                setAmountPaid(sanitizedValue);
-                            }}
-                            placeholder={selectedProduct.length === 0 ? '' : `Minimum: ₱${discountedAmount.toFixed(2)}`}
-                            disabled={selectedProduct.length === 0}
-                            className="border border-gray-400 text-[15px] min-h-[40px] rounded-sm px-5 py-1"
-                        />
-                        {amountPaid && amountPaid < discountedAmount && (
-                            <p className="text-red-500 text-sm">
-                                Amount paid must be at least ₱{discountedAmount.toFixed(2)}
-                            </p>
+                    <div className="w-full px-5 space-y-3 mt-3">
+                        <div className="flex flex-col gap-2">
+                            <label 
+                                htmlFor="amount-paid"
+                                className={`text-[18px] font-medium ${selectedProduct.length == 0 ? 'text-gray-500' : 'text-primary'}`}
+                            >
+                                Amount Paid <span className="text-red-500">*</span>
+                            </label>
+                            <input 
+                                type="text"
+                                id="amount-paid"
+                                required
+                                min={discountedAmount}
+                                value={amountPaid}
+                                onChange={(e) => {
+                                    const sanitizedValue = sanitizeNumericInput(e.target.value, true);
+                                    setAmountPaid(sanitizedValue);
+                                }}
+                                placeholder={selectedProduct.length === 0 ? '' : `Minimum: ₱${discountedAmount.toFixed(2)}`}
+                                disabled={selectedProduct.length === 0}
+                                className="border border-gray-400 text-[15px] min-h-[40px] rounded-sm px-5 py-1"
+                            />
+                            {amountPaid && amountPaid < discountedAmount && (
+                                <p className="text-red-500 text-sm">
+                                    Amount paid must be at least ₱{discountedAmount.toFixed(2)}
+                                </p>
+                            )}
+                        </div>
+
+                        {amountPaid && amountPaid >= discountedAmount && (
+                            <div className="bg-green-50 p-3 rounded-sm border border-green-200">
+                                <p className="text-green-700 font-medium">Change: 
+                                    <span className="ml-2">
+                                        ₱{(parseFloat(amountPaid) - discountedAmount).toLocaleString('en-PH', { 
+                                            minimumFractionDigits: 2, 
+                                            maximumFractionDigits: 2 
+                                        })}
+                                    </span>
+                                </p>
+                            </div>
                         )}
                     </div>
-
-                    {amountPaid && amountPaid >= discountedAmount && (
-                        <div className="bg-green-50 p-3 rounded-sm border border-green-200">
-                            <p className="text-green-700 font-medium">Change: 
-                                <span className="ml-2">
-                                    ₱{(parseFloat(amountPaid) - discountedAmount).toLocaleString('en-PH', { 
-                                        minimumFractionDigits: 2, 
-                                        maximumFractionDigits: 2 
-                                    })}
-                                </span>
-                            </p>
-                        </div>
-                    )}
-                </div>
-            )}
+                )}
 
                 <div className="flex justify-end items-end h-[110px] bg-white w-full mt-6 px-15 pb-5">
                     <button 
@@ -779,7 +824,7 @@ const CreateTransaction = () => {
                     </button>
                 </div>
             </div>
-        )}
+            )}
         </div>
     );
 }

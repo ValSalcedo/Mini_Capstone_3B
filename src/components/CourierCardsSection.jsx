@@ -6,11 +6,11 @@ const CourierCardsSection = ({ summary }) => {
 
     // Extract the necessary data from the backend summary object
     const totalRevenue = summary?.total_revenue || 0; 
-    const totalCount = summary?.total_count || 0;     // The total number of deliveries
+    const totalCount = summary?.total || 0;     // The total number of deliveries
     
     // Use the correct keys for pending/completed counts
-    const pendingCount = summary?.pending_delivery_count || 0;
-    const completedCount = summary?.completed_delivery_count || 0;
+    const pendingCount = summary?.pending || 0;
+    const completedCount = summary?.completed || 0;
     
     // Function to format the amount to currency string
     const formatCurrency = (amount) => {
