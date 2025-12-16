@@ -28,7 +28,7 @@ class CreateSaleRequest extends FormRequest
             'products.*.quantity' => 'required|integer|min:1',
             'products.*.price' => 'required|numeric|min:0',
             'subtotal' => 'required|numeric|min:0',
-            'discount' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0|max:100',
             'discount_type' => 'nullable|in:percentage,fixed',
             'additional_fee' => 'nullable|numeric|min:0',
             'amount_paid' => 'nullable|numeric|min:0',

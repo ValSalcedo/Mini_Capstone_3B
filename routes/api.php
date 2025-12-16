@@ -16,23 +16,31 @@ use App\Http\Controllers\StockSettingController;
 // Public routes
 Route::post('/login', [AuthController::class, 'login']);
 
+// Admin-only routes for User Management (apiResource handles CRUD)
 Route::middleware(['auth:sanctum', 'ability:admin'])->group(function () {
     Route::apiResource('users', UserManagementController::class);
 });
 
-// Protected routes
+// Protected routes (Requires any logged-in user)
 Route::middleware('auth:sanctum')->group(function () {
     
     // Courier Routes (ability:courier)
     Route::middleware('ability:courier')->group(function () {
         Route::get('/courier/deliveries', [DeliveryController::class, 'indexCourier']);
+        
+        // This route handles full updates (payment + delivery status)
         Route::put('/courier/deliveries/{id}', [DeliveryController::class, 'update']); 
-        Route::patch('/courier/deliveries/{saleId}/complete', [DeliveryController::class, 'completeDelivery']); 
+        
+        // <<< YOU PUT THE NEW ROUTE HERE >>>
+        // This is the quick status toggle route implemented in DeliveryController::updateStatus
+        Route::patch('/courier/deliveries/{id}/status', [DeliveryController::class, 'updateStatus']); 
+        
+        // Note: The original 'completeDelivery' route seems redundant now with 'updateStatus'
+        // I recommend using the cleaner 'updateStatus' route above.
+        // Route::patch('/courier/deliveries/{saleId}/complete', [DeliveryController::class, 'completeDelivery']); 
     });
 
     // General Routes (Admin/Staff/etc.)
-    Route::get('/deliveries', [DeliveryController::class, 'index']); // This is for staff/admin to view all deliveries
-
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'user']);
 
@@ -50,20 +58,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/sales', [SaleController::class, 'index']);
 
     // Delivery Management Routes (Used by Admin/Staff)
-    // NOTE: Duplicating the /deliveries route is harmless as Laravel uses the first match.
-    // I recommend removing the first /deliveries route if it's identical to the one in the Admin group.
-    // Keeping both for now based on your file:
-    Route::get('/deliveries', [DeliveryController::class, 'index']); 
+    // NOTE: Keep this group for Admin/Staff delivery views/updates
+    Route::get('/deliveries', [DeliveryController::class, 'index']); // All deliveries (Admin View)
     Route::get('/deliveries/{id}', [DeliveryController::class, 'show']);
     Route::put('/deliveries/{id}/payment-status', [DeliveryController::class, 'updatePaymentStatus']);
     
     // Admin Routes (ability:admin) - Requires Auth and Admin role
     Route::middleware('ability:admin')->group(function () {
         
-    
         // 1. Fetch Couriers for Assignment Dropdown
-        // NOTE: We assume you want to place the User Management functions (like getCouriers)
-        // inside the dedicated UserManagementController, as is good practice.
         Route::get('/couriers/list', [UserManagementController::class, 'getCouriers']); 
         
         // 2. Assign Courier to a specific sale

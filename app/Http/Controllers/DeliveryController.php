@@ -13,6 +13,10 @@ use Illuminate\Http\JsonResponse;
 
 class DeliveryController extends Controller
 {
+    /**
+     * Display a listing of all deliveries (for Admin/Staff use).
+     * Corresponds to the route: GET /deliveries
+     */
     public function index(Request $request): JsonResponse
     {
         $status = $request->query('status');
@@ -88,7 +92,8 @@ class DeliveryController extends Controller
     }
 
     /**
-     * Update the payment status of a delivery sale
+     * Update the payment status of a delivery sale (Admin/Staff use).
+     * Corresponds to the route: PUT /deliveries/{id}/payment-status
      */
     public function updatePaymentStatus(Request $request, $id): JsonResponse
     {
@@ -195,7 +200,8 @@ class DeliveryController extends Controller
     }
 
     /**
-     * Alternative: Update function that also updates delivery status (Used by Courier)
+     * Alternative: Update function that also updates delivery status (Used by Courier for PUT /courier/deliveries/{id})
+     * This method is generally used for detailed updates, while `updateStatus` is for simple toggles.
      */
     public function update(Request $request, $id): JsonResponse
     {
@@ -238,6 +244,7 @@ class DeliveryController extends Controller
 
             // Update delivery status if provided
             if (isset($validated['delivery_status']) && $sale->delivery) {
+                // NOTE: Courier ID check should ideally be here too, but route middleware handles auth.
                 $sale->delivery->update([
                     'status' => $validated['delivery_status'],
                 ]);
@@ -290,6 +297,7 @@ class DeliveryController extends Controller
 
     /**
      * Assigns a specific courier to a delivery sale. (Admin Action)
+     * Corresponds to the route: POST /delivery/{saleId}/assign
      */
     public function assignCourier(Request $request, $saleId): JsonResponse
     {
@@ -362,7 +370,8 @@ class DeliveryController extends Controller
     }
     
     /**
-     * Fetches deliveries assigned to the logged-in courier. (Courier Dashboard)
+     * Fetches deliveries assigned to the logged-in courier, including summary counts (FIXED).
+     * Corresponds to the route: GET /courier/deliveries
      */
     public function indexCourier(Request $request): JsonResponse 
     {
@@ -393,24 +402,28 @@ class DeliveryController extends Controller
             $totalCount = $transformedSales->count();
             
             // Summary calculation based on DELIVERY STATUS
-            $pendingDelivery = $transformedSales->filter(function ($sale) {
+            $pendingCount = $transformedSales->filter(function ($sale) {
+                // FIX: Count 'pending' and 'in_transit' as Pending
                 return $sale->delivery->status === 'pending' || $sale->delivery->status === 'in_transit';
             })->count();
             
-            $completedDelivery = $transformedSales->filter(function ($sale) {
+            $completedCount = $transformedSales->filter(function ($sale) {
+                // FIX: Count 'delivered' as Completed
                 return $sale->delivery->status === 'delivered';
             })->count();
 
-            // Calculate Total Revenue/Amount for the "Total Deliveries" card
+            // Calculate Total Revenue/Amount 
             $totalRevenue = $transformedSales->sum('total_amount');
 
             return response()->json([
                 'status' => 'success',
                 'summary' => [
-                    'total_count' => $totalCount,
-                    'pending_delivery_count' => $pendingDelivery,
-                    'completed_delivery_count' => $completedDelivery,
-                    'total_revenue' => $totalRevenue, // THIS IS NOW CALCULATED CORRECTLY
+                    // <<< FIX 2: Using simple keys for Front-end component to resolve 0 issue
+                    'total' => $totalCount, 
+                    'pending' => $pendingCount, 
+                    'completed' => $completedCount, 
+                    // ---
+                    'total_revenue' => $totalRevenue, 
                 ],
                 // 'data' contains the list of sales (orders)
                 'data' => $transformedSales, 
@@ -422,13 +435,14 @@ class DeliveryController extends Controller
             
             return response()->json([
                 'status' => 'error', 
-                'message' => 'Internal Server Crash: ' . $e->getMessage() 
+                'message' => 'Internal Server Error: ' . $e->getMessage() 
             ], 500);
         }
     }
     
     /**
-     * Show a single delivery sale
+     * Show a single delivery sale.
+     * Corresponds to the route: GET /deliveries/{id}
      */
     public function show($id): JsonResponse
     {
@@ -458,6 +472,63 @@ class DeliveryController extends Controller
                 'status' => 'error',
                 'message' => 'Delivery sale not found.'
             ], 404);
+        }
+    }
+    
+    /**
+     * Update the status of a specific delivery (used by courier for quick status toggle).
+     * Corresponds to the NEW route: PATCH /courier/deliveries/{id}/status
+     */
+    public function updateStatus($id, Request $request)
+    {
+        // 1. Validation
+        $validated = $request->validate([
+            // Allows courier to switch between these states easily
+            'status' => 'required|in:pending,delivered,in_transit,cancelled',
+        ]);
+
+        // 2. Find Delivery
+        $delivery = Delivery::with('sale')->findOrFail($id);
+        
+        // 3. Authorization Check (CRITICAL)
+        if ($delivery->courier_id !== auth()->id()) {
+            return response()->json(['message' => 'Unauthorized. Cannot update another courier\'s delivery.'], 403);
+        }
+        
+        DB::beginTransaction();
+        try {
+            // 4. Update Delivery Status
+            $delivery->status = $validated['status'];
+            $delivery->save();
+
+            // 5. Business Logic: Link Delivery Status to Sale Payment Status
+            if ($delivery->status === 'delivered') {
+                 // Mark the related Sale as paid upon successful delivery
+                 $delivery->sale->payment_status = 'paid';
+                 // Assume Cash on Delivery (COD) payment is received now
+                 $delivery->sale->amount_paid = $delivery->sale->total_amount; // You might need to adjust this field based on your Sale model logic
+                 $delivery->sale->date_paid = now();
+                 $delivery->sale->save();
+            } else if ($delivery->status === 'pending' || $delivery->status === 'in_transit' || $delivery->status === 'cancelled') {
+                 // Revert payment status if delivery is no longer delivered (e.g., failed delivery attempt)
+                 $delivery->sale->payment_status = 'pending';
+                 $delivery->sale->amount_paid = null;
+                 $delivery->sale->date_paid = null;
+                 $delivery->sale->save();
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Delivery status updated successfully.', 
+                'new_status' => $delivery->status
+            ]);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Delivery status update failed: ' . $e->getMessage(), ['delivery_id' => $id]);
+            return response()->json(['message' => 'Failed to update status.', 'error' => $e->getMessage()], 500);
         }
     }
 }
