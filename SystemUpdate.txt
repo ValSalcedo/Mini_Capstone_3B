@@ -1,0 +1,72 @@
+1. UX/UI of New Transaction
+ 	-Improved Color & Labeling of Refill & Item
+ 	-Fixed a problem in Discount Section where it gives negative "To Pay" that 	     		will result in bankrupt of the owner:
+ 			-"Percentage" category overlap to 100% overlapping the subtotal
+ 			-"Fixed" category overlap its subtotal
+ 	-Fixed a problem in Delivery Section:
+ 		- Where if customer orders more than the requested delivery time/date 				they still cater despite having 2 minutes preparation to 				deliver/prepare 1 container
+ 		-Set an opening(7am) and closing time(6pm)
+ 			-If requirements aren't met, the system will deny further 					transaction
+	-Improved the coloring & Font Size of the text, to avoid misleading 				information
+	-Improved the Receipt design 
+	-Added Delivery Fee
+ 
+2. Product Management Menu
+	-Improved the UI
+	-Added/Improved the notification of stocks being low
+
+3. Sidebar Menu
+	-Fixed an issue where hovering buttons aren't visible, which would lead to delay 		of transactions
+
+4. Sales History
+	-Removed the New Sales Button to avoid redundant
+	-Added Print Whole Sales Button (With Receipt)
+	-Added Delete button to sales (Incase Incorrect input was entered)
+	-Added Print Single Sale Button (With Receipt)
+	-Removed the Pencil Icon
+
+5. Expenses History
+	-Added Print Expenses Feature with:
+		-Range Printing (Selecting date of expenses)
+	-Improve UI
+	-Added delete and edit button
+
+6. Profits Report
+	-Improved the UI
+	-Added Print
+	
+
+7. User Management
+	-Improved UI
+	-Fixed an issue where new couriers cannot make new account
+	-Added feature where courier and admin can make account
+
+8. Couriers Dashboard
+	-Improved the UI
+	-Fixed the issue where couriers cannot receive instructions
+	-Added a section where couriers can put there names whom deliver the product
+	-Fixed the issue where totals of delivery, pending and assigned cannot be 			calculated
+	-Added Notification feature
+	-Added automate courier handler
+	-Added Date ordered
+	-Added Print Receipt
+	-Added a button where it notifies the admin of the transaction being delivered 			successfully
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
